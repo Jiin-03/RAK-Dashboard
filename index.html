@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAK4631 BLE-to-ThingSpeak Gateway</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+    header {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    }
+    h1 { font-size: 1.25rem; margin: 0; }
+    .sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
+      background: var(--card); border: 1px solid var(--border);
+    }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); }
+    .dot.ok { background: var(--ok); }
+    .dot.wait { background: var(--warn); }
+
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button {
+      border: none; border-radius: 10px; padding: 10px 14px;
+      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: #082f49; }
+    .btn-secondary { background: #334155; color: var(--text); }
+    .btn-danger { background: #7f1d1d; color: #fecaca; }
+
+    input[type="password"], input[type="text"] {
+      flex: 1; min-width: 180px; padding: 10px 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text);
+      font-size: 0.9rem; font-family: ui-monospace, Consolas, monospace;
+    }
+    label.check {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.85rem; color: var(--muted); cursor: pointer;
+    }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px;
+    }
+    .metric {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+    }
+    .metric .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .metric .val { font-size: 1.55rem; font-weight: 700; margin-top: 6px; }
+    .metric .unit { font-size: 0.85rem; color: var(--muted); font-weight: 400; margin-left: 3px; }
+    .metric.wet { border-color: var(--accent); background: #0c4a6e; }
+
+    .meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    .log {
+      background: #020617; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px; height: 180px; overflow-y: auto;
+      font-family: ui-monospace, Consolas, monospace; font-size: 0.76rem; color: #cbd5e1;
+    }
+    .log div { margin-bottom: 4px; word-break: break-word; }
+    .log .ok { color: #86efac; }
+    .log .warn { color: #fcd34d; }
+    .log .err { color: #fca5a5; }
+    .note { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>RAK4631 BLE → ThingSpeak Gateway</h1>
+        <div class="sub">WisBlock RAK19001 (VB) · Soil, Baro, Light &amp; Rain</div>
+      </div>
+      <div class="pill">
+        <span id="bleStatusDot" class="dot"></span>
+        <span id="bleStatusText">Disconnected</span>
+      </div>
+    </header>
+
+    <section class="panel">
+      <div class="row">
+        <button id="connectBtn" class="btn-primary">Connect BLE</button>
+        <button id="disconnectBtn" class="btn-danger" disabled>Disconnect</button>
+        <label class="check">
+          <input type="checkbox" id="showAllChk" />
+          Show all BLE devices
+        </label>
+      </div>
+      <div class="meta">
+        <span id="lastRxText">Last BLE packet: —</span>
+        <span id="wakeStatus">Wake Lock: off</span>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="metric">
+        <div class="label">Soil Moisture (F1)</div>
+        <div class="val"><span id="valMoisture">—</span><span class="unit">%</span></div>
+      </div>
+      <div class="metric">
+        <div class="label">Soil Cap (F2)</div>
+        <div class="val"><span id="valCap">—</span></div>
+      </div>
+      <div class="metric">
+        <div class="label">Soil Temp (F3)</div>
+        <div class="val"><span id="valSoilTemp">—</span><span class="unit">°C</span></div>
+      </div>
+      <div class="metric">
+        <div class="label">Pressure (F4)</div>
+        <div class="val"><span id="valPressure">—</span><span class="unit">hPa</span></div>
+      </div>
+      <div class="metric">
+        <div class="label">Air Temp (F5)</div>
+        <div class="val"><span id="valAirTemp">—</span><span class="unit">°C</span></div>
+      </div>
+      <div class="metric">
+        <div class="label">Light (F6)</div>
+        <div class="val"><span id="valLux">—</span><span class="unit">lux</span></div>
+      </div>
+      <div class="metric" id="cardRain">
+        <div class="label">Rain Sensor (F7)</div>
+        <div class="val"><span id="valRain">—</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="row">
+        <input id="tsKeyInput" type="password" placeholder="Paste ThingSpeak Write API Key" autocomplete="off" />
+        <button id="saveKeyBtn" class="btn-secondary">Save Key</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label class="check">
+          <input type="checkbox" id="autoUploadChk" checked />
+          Auto-upload every 20 s (or on rain flip, ≥16 s gap)
+        </label>
+        <button id="sendNowBtn" class="btn-secondary" disabled>Send Now</button>
+      </div>
+      <div class="meta">
+        <span id="tsStatusText">ThingSpeak: idle</span>
+        <span id="lastUpText">Last upload: —</span>
+      </div>
+      <div class="note">
+        Key is stored only in this browser (localStorage). Browsers send ThingSpeak updates in
+        <code>no-cors</code> mode, so check your ThingSpeak channel charts to confirm new Entry IDs.
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="row" style="justify-content:space-between; margin-bottom:8px;">
+        <strong style="font-size:0.9rem;">Gateway Log</strong>
+        <button id="clearLogBtn" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;">Clear</button>
+      </div>
+      <div id="logBox" class="log"></div>
+    </section>
+  </div>
+
+  <script>
+    const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
+    const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+    const UPLOAD_INTERVAL_MS = 20000;
+    const MIN_GAP_MS = 16000;
+    const KEY_STORAGE = 'rak_ts_write_key';
+
+    const el = (id) => document.getElementById(id);
+    const decoder = new TextDecoder('utf-8');
+
+    let bleDevice = null;
+    let txChar = null;
+    let rxBuffer = '';
+    let latestData = null;
+    let lastUploadedRain = null;
+    let lastUploadMs = 0;
+    let userDisconnected = false;
+    let reconnectTries = 0;
+    let wakeLock = null;
+
+    // Load saved ThingSpeak Write API key
+    el('tsKeyInput').value = localStorage.getItem(KEY_STORAGE) || '';
+
+    function log(msg, level = '') {
+      const div = document.createElement('div');
+      const time = new Date().toLocaleTimeString();
+      div.textContent = `[${time}] ${msg}`;
+      if (level) div.className = level;
+      const box = el('logBox');
+      box.appendChild(div);
+      while (box.childElementCount > 120) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function setBleUI(state, text) {
+      el('bleStatusDot').className = 'dot ' + (state === 'ok' ? 'ok' : state === 'wait' ? 'wait' : '');
+      el('bleStatusText').textContent = text;
+      el('connectBtn').disabled = (state === 'ok' || state === 'wait');
+      el('disconnectBtn').disabled = (state !== 'ok' && !bleDevice);
+    }
+
+    async function requestWakeLock() {
+      if (!('wakeLock' in navigator)) {
+        el('wakeStatus').textContent = 'Wake Lock: unsupported';
+        return;
+      }
+      try {
+        wakeLock = await navigator.wakeLock.request('screen');
+        el('wakeStatus').textContent = 'Wake Lock: active';
+        wakeLock.addEventListener('release', () => {
+          el('wakeStatus').textContent = 'Wake Lock: off';
+        });
+      } catch {
+        el('wakeStatus').textContent = 'Wake Lock: blocked';
+      }
+    }
+
+    async function releaseWakeLock() {
+      if (wakeLock) {
+        try { await wakeLock.release(); } catch {}
+        wakeLock = null;
+      }
+      el('wakeStatus').textContent = 'Wake Lock: off';
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && bleDevice?.gatt?.connected) {
+        requestWakeLock();
+      }
+    });
+
+    function fmt(v, decimals = null) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+      return decimals !== null ? Number(v).toFixed(decimals) : String(v);
+    }
+
+    function updateCards(d) {
+      el('valMoisture').textContent = fmt(d.moisture);
+      el('valCap').textContent      = fmt(d.cap);
+      el('valSoilTemp').textContent = fmt(d.soil_temp, 1);
+      el('valPressure').textContent = fmt(d.pressure, 2);
+      el('valAirTemp').textContent  = fmt(d.air_temp, 2);
+      el('valLux').textContent      = fmt(d.lux, 2);
+
+      const isWet = Number(d.rain) === 1;
+      el('valRain').textContent = (d.rain === 0 || d.rain === 1) ? (isWet ? 'WET' : 'DRY') : '—';
+      el('cardRain').classList.toggle('wet', isWet);
+      el('sendNowBtn').disabled = false;
+    }
+
+    async function uploadToThingSpeak(data, reason = 'interval') {
+      const apiKey = (el('tsKeyInput').value || '').trim();
+      if (!apiKey) {
+        el('tsStatusText').textContent = 'ThingSpeak: add Write API Key';
+        return;
+      }
+      const now = Date.now();
+      if (lastUploadMs && (now - lastUploadMs) < MIN_GAP_MS) {
+        log(`Skipped upload (${reason}): cooling down (<16 s since last)`, 'warn');
+        return;
+      }
+
+      const params = new URLSearchParams({ api_key: apiKey });
+      const fields = [
+        ['moisture', 'field1'],
+        ['cap', 'field2'],
+        ['soil_temp', 'field3'],
+        ['pressure', 'field4'],
+        ['air_temp', 'field5'],
+        ['lux', 'field6'],
+        ['rain', 'field7'],
+      ];
+      for (const [key, field] of fields) {
+        if (data[key] !== null && data[key] !== undefined) {
+          params.append(field, String(data[key]));
+        }
+      }
+
+      const url = `https://api.thingspeak.com/update?${params.toString()}`;
+      lastUploadMs = now;
+      if (data.rain === 0 || data.rain === 1) lastUploadedRain = data.rain;
+
+      try {
+        await fetch(url, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+        const ts = new Date().toLocaleTimeString();
+        el('tsStatusText').textContent = 'ThingSpeak: request sent';
+        el('lastUpText').textContent = `Last upload: ${ts} (${reason})`;
+        log(`Sent ThingSpeak update (${reason})`, 'ok');
+      } catch (err) {
+        el('tsStatusText').textContent = 'ThingSpeak: network error';
+        log(`Upload failed: ${err.message}`, 'err');
+      }
+    }
+
+    function handleJsonLine(line) {
+      let data;
+      try {
+        data = JSON.parse(line);
+      } catch {
+        log(`Bad JSON: ${line}`, 'warn');
+        return;
+      }
+
+      latestData = data;
+      updateCards(data);
+      el('lastRxText').textContent = `Last BLE packet: ${new Date().toLocaleTimeString()}`;
+      log(`RX ${line}`);
+
+      if (!el('autoUploadChk').checked) return;
+
+      const now = Date.now();
+      const rainFlipped = lastUploadedRain !== null && (data.rain === 0 || data.rain === 1) && data.rain !== lastUploadedRain;
+      if (!lastUploadMs || (now - lastUploadMs) >= UPLOAD_INTERVAL_MS) {
+        uploadToThingSpeak(data, lastUploadMs ? '20s interval' : 'first reading');
+      } else if (rainFlipped && (now - lastUploadMs) >= MIN_GAP_MS) {
+        uploadToThingSpeak(data, 'rain change');
+      }
+    }
+
+    function onBleData(event) {
+      rxBuffer += decoder.decode(event.target.value, { stream: true });
+      if (rxBuffer.length > 2048) {
+        rxBuffer = '';
+        return;
+      }
+      let nlIdx;
+      while ((nlIdx = rxBuffer.indexOf('\n')) !== -1) {
+        const line = rxBuffer.slice(0, nlIdx).trim();
+        rxBuffer = rxBuffer.slice(nlIdx + 1);
+        if (line.startsWith('{') && line.endsWith('}')) {
+          handleJsonLine(line);
+        }
+      }
+    }
+
+    async function connectGatt(device) {
+      setBleUI('wait', 'Connecting...');
+      const server = await device.gatt.connect();
+      const service = await server.getPrimaryService(NUS_SERVICE_UUID);
+      txChar = await service.getCharacteristic(NUS_TX_CHAR_UUID);
+      txChar.addEventListener('characteristicvaluechanged', onBleData);
+      await txChar.startNotifications();
+
+      reconnectTries = 0;
+      rxBuffer = '';
+      setBleUI('ok', `Connected: ${device.name || 'RAK4631_IoT'}`);
+      log(`Connected to ${device.name || 'RAK4631_IoT'} and subscribed to NUS TX`, 'ok');
+      await requestWakeLock();
+    }
+
+    function onDisconnected() {
+      txChar = null;
+      releaseWakeLock();
+      if (userDisconnected) {
+        setBleUI('', 'Disconnected');
+        log('Disconnected by user.');
+        return;
+      }
+      setBleUI('wait', 'Disconnected (retrying...)');
+      log('BLE link lost.', 'warn');
+      if (bleDevice && reconnectTries < 3) {
+        reconnectTries++;
+        setTimeout(async () => {
+          if (userDisconnected || !bleDevice) return;
+          try {
+            log(`Reconnect attempt ${reconnectTries}/3...`, 'warn');
+            await connectGatt(bleDevice);
+          } catch (err) {
+            log(`Reconnect failed: ${err.message}`, 'err');
+            if (reconnectTries >= 3) setBleUI('', 'Disconnected');
+          }
+        }, 2500);
+      } else {
+        setBleUI('', 'Disconnected');
+      }
+    }
+
+    el('connectBtn').addEventListener('click', async () => {
+      if (!navigator.bluetooth) {
+        log('Web Bluetooth not supported here. Use Chrome or Edge on Android/PC over HTTPS.', 'err');
+        return;
+      }
+      try {
+        userDisconnected = false;
+        const options = el('showAllChk').checked
+          ? { acceptAllDevices: true, optionalServices: [NUS_SERVICE_UUID] }
+          : {
+              filters: [{ namePrefix: 'RAK4631' }, { services: [NUS_SERVICE_UUID] }],
+              optionalServices: [NUS_SERVICE_UUID],
+            };
+        bleDevice = await navigator.bluetooth.requestDevice(options);
+        bleDevice.removeEventListener('gattserverdisconnected', onDisconnected);
+        bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
+        await connectGatt(bleDevice);
+      } catch (err) {
+        setBleUI('', 'Disconnected');
+        log(`Connect cancelled/error: ${err.message}`, 'err');
+      }
+    });
+
+    el('disconnectBtn').addEventListener('click', () => {
+      userDisconnected = true;
+      if (bleDevice?.gatt?.connected) {
+        bleDevice.gatt.disconnect();
+      } else {
+        setBleUI('', 'Disconnected');
+      }
+    });
+
+    el('saveKeyBtn').addEventListener('click', () => {
+      const key = el('tsKeyInput').value.trim();
+      localStorage.setItem(KEY_STORAGE, key);
+      log(key ? 'Saved ThingSpeak Write API Key to browser storage.' : 'Cleared saved key.', 'ok');
+    });
+
+    el('sendNowBtn').addEventListener('click', () => {
+      if (latestData) uploadToThingSpeak(latestData, 'manual');
+    });
+
+    el('clearLogBtn').addEventListener('click', () => {
+      el('logBox').innerHTML = '';
+    });
+
+    log('Ready. Tap "Connect BLE" and select RAK4631_IoT.');
+  </script>
+</body>
+</html>

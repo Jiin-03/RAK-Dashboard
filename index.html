@@ -3,15 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RAK4631 BLE-to-ThingSpeak Gateway</title>
+  <title>RAK4631 IoT Dashboard</title>
   <style>
     :root {
       --bg: #0f172a;
       --card: #1e293b;
+      --card-soft: #162033;
       --border: #334155;
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --accent-dark: #082f49;
       --ok: #22c55e;
       --warn: #f59e0b;
       --err: #ef4444;
@@ -25,97 +27,300 @@
       color: var(--text);
       line-height: 1.4;
     }
-    .wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-    header {
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
-    h1 { font-size: 1.25rem; margin: 0; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 1.3rem; margin: 0; }
     .sub { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
     .pill {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 12px; border-radius: 999px; font-size: 0.82rem; font-weight: 600;
-      background: var(--card); border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: var(--card);
+      border: 1px solid var(--border);
     }
-    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--err); }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
     .dot.ok { background: var(--ok); }
     .dot.wait { background: var(--warn); }
+    .dot.err { background: var(--err); }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--card-soft);
+      padding: 6px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .tab-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: transparent;
+      color: var(--muted);
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: var(--accent-dark);
+    }
 
     .panel {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
     }
-    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-    button {
-      border: none; border-radius: 10px; padding: 10px 14px;
-      font-size: 0.9rem; font-weight: 600; cursor: pointer;
+    .hidden { display: none !important; }
+    .row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
     }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-primary { background: var(--accent); color: #082f49; }
+    button.action {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.action:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); color: var(--accent-dark); }
     .btn-secondary { background: #334155; color: var(--text); }
     .btn-danger { background: #7f1d1d; color: #fecaca; }
 
-    input[type="password"], input[type="text"] {
-      flex: 1; min-width: 180px; padding: 10px 12px; border-radius: 10px;
-      border: 1px solid var(--border); background: var(--bg); color: var(--text);
-      font-size: 0.9rem; font-family: ui-monospace, Consolas, monospace;
+    input[type="password"], input[type="text"], input[type="number"] {
+      flex: 1;
+      min-width: 170px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-family: ui-monospace, Consolas, monospace;
     }
     label.check {
-      display: inline-flex; align-items: center; gap: 6px;
-      font-size: 0.85rem; color: var(--muted); cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+      cursor: pointer;
     }
+
+    .meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.79rem;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+    .note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .status-err { color: #fca5a5; }
+    .status-ok { color: #86efac; }
+
     .grid {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
     }
     .metric {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
     }
-    .metric .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-    .metric .val { font-size: 1.55rem; font-weight: 700; margin-top: 6px; }
-    .metric .unit { font-size: 0.85rem; color: var(--muted); font-weight: 400; margin-left: 3px; }
-    .metric.wet { border-color: var(--accent); background: #0c4a6e; }
+    .metric .label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .metric .val {
+      font-size: 1.55rem;
+      font-weight: 700;
+      margin-top: 6px;
+      word-break: break-word;
+    }
+    .metric .unit {
+      font-size: 0.85rem;
+      color: var(--muted);
+      font-weight: 400;
+      margin-left: 3px;
+    }
+    .metric.wet {
+      border-color: var(--accent);
+      background: #0c4a6e;
+    }
 
-    .meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-top: 10px;
+    }
+    .chart-box {
+      background: var(--card-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+    }
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 6px;
+      font-size: 0.82rem;
+    }
+    .chart-head strong { color: var(--text); }
+    .chart-head span { color: var(--muted); font-size: 0.75rem; font-family: ui-monospace, Consolas, monospace; }
+    canvas.trend {
+      width: 100%;
+      height: 130px;
+      display: block;
+    }
+    iframe.ts-frame {
+      width: 100%;
+      height: 260px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #1e293b;
+    }
+
     .log {
-      background: #020617; border: 1px solid var(--border); border-radius: 10px;
-      padding: 10px; height: 180px; overflow-y: auto;
-      font-family: ui-monospace, Consolas, monospace; font-size: 0.76rem; color: #cbd5e1;
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      height: 170px;
+      overflow-y: auto;
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.76rem;
+      color: #cbd5e1;
     }
     .log div { margin-bottom: 4px; word-break: break-word; }
     .log .ok { color: #86efac; }
     .log .warn { color: #fcd34d; }
     .log .err { color: #fca5a5; }
-    .note { font-size: 0.78rem; color: var(--muted); margin-top: 6px; }
+    .section-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      margin: 0;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <header>
       <div>
-        <h1>RAK4631 BLE → ThingSpeak Gateway</h1>
+        <h1>RAK4631 IoT Dashboard</h1>
         <div class="sub">WisBlock RAK19001 (VB) · Soil, Baro, Light &amp; Rain</div>
       </div>
       <div class="pill">
-        <span id="bleStatusDot" class="dot"></span>
-        <span id="bleStatusText">Disconnected</span>
+        <span id="globalDot" class="dot"></span>
+        <span id="globalStatus">Cloud View</span>
       </div>
     </header>
 
-    <section class="panel">
+    <div class="tabs" role="tablist">
+      <button id="tabCloud" class="tab-btn active" type="button">Cloud View (PC &amp; Phones)</button>
+      <button id="tabBle" class="tab-btn" type="button">BLE Gateway (1 Phone)</button>
+    </div>
+
+    <!-- CLOUD VIEW CONTROLS -->
+    <section id="panelCloud" class="panel">
       <div class="row">
-        <button id="connectBtn" class="btn-primary">Connect BLE</button>
-        <button id="disconnectBtn" class="btn-danger" disabled>Disconnect</button>
+        <input id="channelInput" type="text" inputmode="numeric" placeholder="Enter Public ThingSpeak Channel ID" autocomplete="off" />
+        <button id="loadChannelBtn" class="action btn-primary" type="button">Load Channel</button>
+        <button id="copyLinkBtn" class="action btn-secondary" type="button">Copy Share Link</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label class="check">
+          <input type="checkbox" id="autoRefreshChk" checked />
+          Auto-refresh every 15 s
+        </label>
+        <button id="refreshNowBtn" class="action btn-secondary" type="button">Refresh Now</button>
+        <button id="toggleIframesBtn" class="action btn-secondary" type="button">Show Official Charts</button>
+      </div>
+      <div class="meta">
+        <span id="cloudMeta">No Channel ID loaded yet.</span>
+        <span id="cloudAgeText">Updated: —</span>
+        <span id="cloudEntryText">Entry ID: —</span>
+      </div>
+      <div class="note">
+        No Bluetooth needed in Cloud View. Open this page on any PC or phone and paste your numeric ThingSpeak Channel ID — or use the share link so teammates open straight to live data.
+      </div>
+    </section>
+
+    <!-- BLE GATEWAY CONTROLS -->
+    <section id="panelBle" class="panel hidden">
+      <div class="row">
+        <button id="bleConnectBtn" class="action btn-primary" type="button">Connect BLE</button>
+        <button id="bleDisconnectBtn" class="action btn-danger" type="button" disabled>Disconnect</button>
         <label class="check">
           <input type="checkbox" id="showAllChk" />
           Show all BLE devices
         </label>
       </div>
       <div class="meta">
-        <span id="lastRxText">Last BLE packet: —</span>
+        <span id="bleRxText">Last BLE packet: —</span>
         <span id="wakeStatus">Wake Lock: off</span>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;" />
+
+      <div class="row">
+        <input id="tsKeyInput" type="password" placeholder="Paste ThingSpeak Write API Key" autocomplete="off" />
+        <button id="saveKeyBtn" class="action btn-secondary" type="button">Save Key</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <label class="check">
+          <input type="checkbox" id="autoUploadChk" checked />
+          Auto-upload every 20 s (or on rain flip, &ge;16 s gap)
+        </label>
+        <button id="sendNowBtn" class="action btn-secondary" type="button" disabled>Send Now</button>
+      </div>
+      <div class="meta">
+        <span id="tsUpStatus">ThingSpeak upload: idle</span>
+        <span id="lastUpText">Last upload: —</span>
+      </div>
+      <div class="note">
+        Use this tab on <strong>only 1 device</strong> near the RAK4631 (Chrome/Edge on Android or PC, or Bluefy on iPhone). Keep this tab awake while streaming; all other devices should stay on <strong>Cloud View</strong>.
       </div>
     </section>
 
+    <!-- SHARED 7 SENSOR CARDS -->
     <section class="grid">
-      <div class="metric">
+      <div class="metric" id="cardMoisture">
         <div class="label">Soil Moisture (F1)</div>
         <div class="val"><span id="valMoisture">—</span><span class="unit">%</span></div>
       </div>
@@ -125,7 +330,7 @@
       </div>
       <div class="metric">
         <div class="label">Soil Temp (F3)</div>
-        <div class="val"><span id="valSoilTemp">—</span><span class="unit">°C</span></div>
+        <div class="val"><span id="valSoilTemp">—</span><span class="unit">&deg;C</span></div>
       </div>
       <div class="metric">
         <div class="label">Pressure (F4)</div>
@@ -133,7 +338,7 @@
       </div>
       <div class="metric">
         <div class="label">Air Temp (F5)</div>
-        <div class="val"><span id="valAirTemp">—</span><span class="unit">°C</span></div>
+        <div class="val"><span id="valAirTemp">—</span><span class="unit">&deg;C</span></div>
       </div>
       <div class="metric">
         <div class="label">Light (F6)</div>
@@ -145,32 +350,29 @@
       </div>
     </section>
 
-    <section class="panel">
-      <div class="row">
-        <input id="tsKeyInput" type="password" placeholder="Paste ThingSpeak Write API Key" autocomplete="off" />
-        <button id="saveKeyBtn" class="btn-secondary">Save Key</button>
+    <!-- CLOUD TREND CHARTS (CANVAS) -->
+    <section id="chartsCard" class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h2 class="section-title">Recent History (Last 30 ThingSpeak Entries)</h2>
+        <span id="chartChannelLabel" style="font-size:0.78rem; color:var(--muted);">—</span>
       </div>
-      <div class="row" style="margin-top:10px;">
-        <label class="check">
-          <input type="checkbox" id="autoUploadChk" checked />
-          Auto-upload every 20 s (or on rain flip, ≥16 s gap)
-        </label>
-        <button id="sendNowBtn" class="btn-secondary" disabled>Send Now</button>
-      </div>
-      <div class="meta">
-        <span id="tsStatusText">ThingSpeak: idle</span>
-        <span id="lastUpText">Last upload: —</span>
-      </div>
-      <div class="note">
-        Key is stored only in this browser (localStorage). Browsers send ThingSpeak updates in
-        <code>no-cors</code> mode, so check your ThingSpeak channel charts to confirm new Entry IDs.
-      </div>
+      <div id="chartsGrid" class="charts-grid"></div>
     </section>
 
-    <section class="panel">
+    <!-- OPTIONAL OFFICIAL THINGSPEAK IFRAMES -->
+    <section id="iframesCard" class="panel hidden">
+      <div class="row" style="justify-content:space-between; margin-bottom:10px;">
+        <h2 class="section-title">Official ThingSpeak Live Charts</h2>
+        <span style="font-size:0.78rem; color:var(--muted);">Public dynamic embeds</span>
+      </div>
+      <div id="iframesGrid" class="charts-grid"></div>
+    </section>
+
+    <!-- BLE GATEWAY LOG -->
+    <section id="logCard" class="panel hidden">
       <div class="row" style="justify-content:space-between; margin-bottom:8px;">
         <strong style="font-size:0.9rem;">Gateway Log</strong>
-        <button id="clearLogBtn" class="btn-secondary" style="padding:5px 10px; font-size:0.78rem;">Clear</button>
+        <button id="clearLogBtn" class="action btn-secondary" type="button" style="padding:5px 10px; font-size:0.78rem;">Clear</button>
       </div>
       <div id="logBox" class="log"></div>
     </section>
@@ -179,30 +381,65 @@
   <script>
     const NUS_SERVICE_UUID = '6e400001-b5a3-f393-e0a9-e50e24dcca9e';
     const NUS_TX_CHAR_UUID = '6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+
     const UPLOAD_INTERVAL_MS = 20000;
     const MIN_GAP_MS = 16000;
+    const CLOUD_POLL_MS = 15000;
+
     const KEY_STORAGE = 'rak_ts_write_key';
+    const CHANNEL_STORAGE = 'rak_ts_channel_id';
+
+    const FIELDS = [
+      { num: 1, key: 'moisture',  ts: 'field1', label: 'Soil Moisture', unit: '%',   decimals: 0, color: '#38bdf8' },
+      { num: 2, key: 'cap',       ts: 'field2', label: 'Soil Cap',      unit: '',    decimals: 0, color: '#818cf8' },
+      { num: 3, key: 'soil_temp', ts: 'field3', label: 'Soil Temp',     unit: '°C',  decimals: 1, color: '#fb923c' },
+      { num: 4, key: 'pressure',  ts: 'field4', label: 'Pressure',      unit: 'hPa', decimals: 2, color: '#34d399' },
+      { num: 5, key: 'air_temp',  ts: 'field5', label: 'Air Temp',      unit: '°C',  decimals: 2, color: '#f472b6' },
+      { num: 6, key: 'lux',       ts: 'field6', label: 'Light',         unit: 'lux', decimals: 1, color: '#facc15' },
+      { num: 7, key: 'rain',      ts: 'field7', label: 'Rain (0/1)',    unit: '',    decimals: 0, color: '#22d3ee', isRain: true },
+    ];
 
     const el = (id) => document.getElementById(id);
     const decoder = new TextDecoder('utf-8');
 
+    let currentMode = 'cloud';
+    let channelId = '';
+    let cloudFeeds = [];
+    let cloudLatestData = null;
+    let lastCloudEntryMs = 0;
+    let cloudTimer = null;
+    let iframesVisible = false;
+
     let bleDevice = null;
     let txChar = null;
     let rxBuffer = '';
-    let latestData = null;
+    let latestBleData = null;
     let lastUploadedRain = null;
     let lastUploadMs = 0;
     let userDisconnected = false;
     let reconnectTries = 0;
     let wakeLock = null;
+    let bleState = 'off'; // 'off' | 'wait' | 'ok'
 
-    // Load saved ThingSpeak Write API key
-    el('tsKeyInput').value = localStorage.getItem(KEY_STORAGE) || '';
+    // Build chart containers once
+    const chartsGrid = el('chartsGrid');
+    for (const f of FIELDS) {
+      const box = document.createElement('div');
+      box.className = 'chart-box';
+      box.innerHTML =
+        `<div class="chart-head"><strong>${f.label} (F${f.num})</strong><span id="chartRange-${f.num}">—</span></div>` +
+        `<canvas id="chart-${f.num}" class="trend"></canvas>`;
+      chartsGrid.appendChild(box);
+    }
+
+    function setGlobalPill(dotClass, text) {
+      el('globalDot').className = 'dot' + (dotClass ? ' ' + dotClass : '');
+      el('globalStatus').textContent = text;
+    }
 
     function log(msg, level = '') {
       const div = document.createElement('div');
-      const time = new Date().toLocaleTimeString();
-      div.textContent = `[${time}] ${msg}`;
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
       if (level) div.className = level;
       const box = el('logBox');
       box.appendChild(div);
@@ -210,11 +447,315 @@
       box.scrollTop = box.scrollHeight;
     }
 
+    function parseNum(v) {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+
+    function fmt(v, decimals = null) {
+      const n = parseNum(v);
+      if (n === null) return '—';
+      return decimals !== null ? n.toFixed(decimals) : String(n);
+    }
+
+    function renderCards(d) {
+      const data = d || {};
+      el('valMoisture').textContent = fmt(data.moisture);
+      el('valCap').textContent      = fmt(data.cap);
+      el('valSoilTemp').textContent = fmt(data.soil_temp, 1);
+      el('valPressure').textContent = fmt(data.pressure, 2);
+      el('valAirTemp').textContent  = fmt(data.air_temp, 2);
+      el('valLux').textContent      = fmt(data.lux, 2);
+
+      const rainNum = parseNum(data.rain);
+      const isWet = rainNum === 1;
+      el('valRain').textContent = (rainNum === 0 || rainNum === 1) ? (isWet ? 'WET' : 'DRY') : '—';
+      el('cardRain').classList.toggle('wet', isWet);
+    }
+
+    function relativeAge(ms) {
+      if (!ms) return '—';
+      const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+      if (sec < 10) return 'just now';
+      if (sec < 60) return `${sec}s ago`;
+      const min = Math.floor(sec / 60);
+      if (min < 60) return `${min}m ago`;
+      const hr = Math.floor(min / 60);
+      if (hr < 24) return `${hr}h ago`;
+      return `${Math.floor(hr / 24)}d ago`;
+    }
+
+    function updateAgeDisplay() {
+      if (!lastCloudEntryMs) {
+        el('cloudAgeText').textContent = 'Updated: —';
+        return;
+      }
+      const localStr = new Date(lastCloudEntryMs).toLocaleTimeString();
+      el('cloudAgeText').textContent = `Updated: ${localStr} (${relativeAge(lastCloudEntryMs)})`;
+      if (currentMode === 'cloud') {
+        const stale = (Date.now() - lastCloudEntryMs) > 90000;
+        setGlobalPill(stale ? 'wait' : 'ok', stale ? 'Cloud: Stale' : 'Cloud: Live');
+      }
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      const isCloud = mode === 'cloud';
+      el('tabCloud').classList.toggle('active', isCloud);
+      el('tabBle').classList.toggle('active', !isCloud);
+      el('panelCloud').classList.toggle('hidden', !isCloud);
+      el('chartsCard').classList.toggle('hidden', !isCloud);
+      el('iframesCard').classList.toggle('hidden', !(isCloud && iframesVisible));
+      el('panelBle').classList.toggle('hidden', isCloud);
+      el('logCard').classList.toggle('hidden', isCloud);
+
+      if (isCloud) {
+        renderCards(cloudLatestData);
+        if (!channelId) {
+          setGlobalPill('', 'Cloud View');
+        } else if (lastCloudEntryMs) {
+          updateAgeDisplay();
+        } else {
+          setGlobalPill('wait', 'Cloud View');
+        }
+        drawAllCharts();
+      } else {
+        renderCards(latestBleData);
+        if (bleState === 'ok') {
+          setGlobalPill('ok', `BLE: ${bleDevice?.name || 'RAK4631_IoT'}`);
+        } else if (bleState === 'wait') {
+          setGlobalPill('wait', 'BLE: Connecting...');
+        } else {
+          setGlobalPill('err', 'BLE: Disconnected');
+        }
+      }
+    }
+
+    // ---------- CLOUD VIEW (PUBLIC THINGSPEAK) ----------
+    function drawChart(field) {
+      const canvas = el(`chart-${field.num}`);
+      const rangeEl = el(`chartRange-${field.num}`);
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.floor(rect.width);
+      const h = Math.floor(rect.height);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      const pts = [];
+      for (const row of cloudFeeds) {
+        const v = parseNum(row[field.ts]);
+        if (v !== null) pts.push({ t: row.created_at, v });
+      }
+
+      if (!pts.length) {
+        rangeEl.textContent = 'No data';
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Waiting for ThingSpeak entries…', w / 2, h / 2);
+        return;
+      }
+
+      let minV = field.isRain ? 0 : Math.min(...pts.map(p => p.v));
+      let maxV = field.isRain ? 1 : Math.max(...pts.map(p => p.v));
+      if (maxV === minV) {
+        minV -= 1;
+        maxV += 1;
+      }
+
+      rangeEl.textContent = field.isRain
+        ? (pts[pts.length - 1].v === 1 ? 'WET' : 'DRY')
+        : `${minV.toFixed(field.decimals)} – ${maxV.toFixed(field.decimals)} ${field.unit}`.trim();
+
+      const pad = { l: 8, r: 8, t: 12, b: 14 };
+      const plotW = w - pad.l - pad.r;
+      const plotH = h - pad.t - pad.b;
+
+      const xFor = (i) => pts.length === 1 ? pad.l + plotW / 2 : pad.l + (i / (pts.length - 1)) * plotW;
+      const yFor = (v) => pad.t + plotH - ((v - minV) / (maxV - minV)) * plotH;
+
+      // Subtle guide lines
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pad.l, pad.t);
+      ctx.lineTo(w - pad.r, pad.t);
+      ctx.moveTo(pad.l, pad.t + plotH);
+      ctx.lineTo(w - pad.r, pad.t + plotH);
+      ctx.stroke();
+
+      if (pts.length >= 2) {
+        // Area fill
+        ctx.beginPath();
+        ctx.moveTo(xFor(0), yFor(pts[0].v));
+        for (let i = 1; i < pts.length; i++) {
+          if (field.isRain) {
+            ctx.lineTo(xFor(i), yFor(pts[i - 1].v));
+          }
+          ctx.lineTo(xFor(i), yFor(pts[i].v));
+        }
+        ctx.lineTo(xFor(pts.length - 1), pad.t + plotH);
+        ctx.lineTo(xFor(0), pad.t + plotH);
+        ctx.closePath();
+        const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + plotH);
+        grad.addColorStop(0, field.color + '44');
+        grad.addColorStop(1, field.color + '05');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        // Line
+        ctx.beginPath();
+        ctx.moveTo(xFor(0), yFor(pts[0].v));
+        for (let i = 1; i < pts.length; i++) {
+          if (field.isRain) {
+            ctx.lineTo(xFor(i), yFor(pts[i - 1].v));
+          }
+          ctx.lineTo(xFor(i), yFor(pts[i].v));
+        }
+        ctx.strokeStyle = field.color;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // Latest point dot
+      const last = pts[pts.length - 1];
+      ctx.fillStyle = field.color;
+      ctx.beginPath();
+      ctx.arc(xFor(pts.length - 1), yFor(last.v), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawAllCharts() {
+      for (const f of FIELDS) drawChart(f);
+    }
+
+    function renderIframes() {
+      const grid = el('iframesGrid');
+      grid.innerHTML = '';
+      if (!channelId) {
+        grid.innerHTML = '<div class="note">Enter a public Channel ID above first.</div>';
+        return;
+      }
+      for (const f of FIELDS) {
+        const colorParam = encodeURIComponent(f.color);
+        const src = `https://thingspeak.com/channels/${encodeURIComponent(channelId)}/charts/${f.num}?bgcolor=%231e293b&color=${colorParam}&dynamic=true&results=60&type=line&update=15`;
+        const frame = document.createElement('iframe');
+        frame.className = 'ts-frame';
+        frame.loading = 'lazy';
+        frame.title = `${f.label} ThingSpeak Chart`;
+        frame.src = src;
+        grid.appendChild(frame);
+      }
+    }
+
+    async function fetchCloudData() {
+      if (!channelId) return;
+      el('cloudMeta').className = '';
+      el('cloudMeta').textContent = `Fetching channel ${channelId}…`;
+      if (currentMode === 'cloud' && !lastCloudEntryMs) {
+        setGlobalPill('wait', 'Cloud: Loading…');
+      }
+
+      const url = `https://api.thingspeak.com/channels/${encodeURIComponent(channelId)}/feeds.json?results=30`;
+      try {
+        const resp = await fetch(url, { cache: 'no-store' });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status} (check Channel ID & Public setting)`);
+        }
+        const json = await resp.json();
+        const name = json.channel?.name || `Channel ${channelId}`;
+        el('chartChannelLabel').textContent = `${name} (#${channelId})`;
+
+        cloudFeeds = Array.isArray(json.feeds) ? json.feeds : [];
+        if (!cloudFeeds.length) {
+          cloudLatestData = null;
+          lastCloudEntryMs = 0;
+          el('cloudMeta').textContent = `${name}: connected, waiting for first entry.`;
+          el('cloudEntryText').textContent = 'Entry ID: —';
+          el('cloudAgeText').textContent = 'Updated: —';
+          if (currentMode === 'cloud') {
+            renderCards(null);
+            setGlobalPill('wait', 'Cloud: Empty');
+            drawAllCharts();
+          }
+          return;
+        }
+
+        const latest = cloudFeeds[cloudFeeds.length - 1];
+        cloudLatestData = {
+          moisture:  latest.field1,
+          cap:       latest.field2,
+          soil_temp: latest.field3,
+          pressure:  latest.field4,
+          air_temp:  latest.field5,
+          lux:       latest.field6,
+          rain:      latest.field7,
+        };
+        lastCloudEntryMs = latest.created_at ? new Date(latest.created_at).getTime() : 0;
+
+        el('cloudMeta').className = 'status-ok';
+        el('cloudMeta').textContent = `Live feed: ${name}`;
+        el('cloudEntryText').textContent = `Entry ID: ${latest.entry_id ?? '—'}`;
+
+        if (currentMode === 'cloud') {
+          renderCards(cloudLatestData);
+          updateAgeDisplay();
+          drawAllCharts();
+        }
+      } catch (err) {
+        el('cloudMeta').className = 'status-err';
+        el('cloudMeta').textContent = `Cloud error: ${err.message}. Check it's Public or toggle Official Charts.`;
+        if (currentMode === 'cloud') {
+          setGlobalPill('err', 'Cloud: Error');
+        }
+      }
+    }
+
+    function restartCloudTimer() {
+      if (cloudTimer) {
+        clearInterval(cloudTimer);
+        cloudTimer = null;
+      }
+      if (el('autoRefreshChk').checked && channelId) {
+        cloudTimer = setInterval(() => {
+          if (currentMode === 'cloud') fetchCloudData();
+        }, CLOUD_POLL_MS);
+      }
+    }
+
+    function saveAndLoadChannel(raw) {
+      const cleaned = String(raw || '').replace(/\D/g, '');
+      if (!cleaned) {
+        el('cloudMeta').className = 'status-err';
+        el('cloudMeta').textContent = 'Please enter a numeric ThingSpeak Channel ID.';
+        return;
+      }
+      channelId = cleaned;
+      el('channelInput').value = cleaned;
+      localStorage.setItem(CHANNEL_STORAGE, cleaned);
+      if (iframesVisible) renderIframes();
+      fetchCloudData();
+      restartCloudTimer();
+    }
+
+    // ---------- BLE GATEWAY (1 PHONE) ----------
     function setBleUI(state, text) {
-      el('bleStatusDot').className = 'dot ' + (state === 'ok' ? 'ok' : state === 'wait' ? 'wait' : '');
-      el('bleStatusText').textContent = text;
-      el('connectBtn').disabled = (state === 'ok' || state === 'wait');
-      el('disconnectBtn').disabled = (state !== 'ok' && !bleDevice);
+      bleState = state;
+      el('bleConnectBtn').disabled = (state === 'ok' || state === 'wait');
+      el('bleDisconnectBtn').disabled = (state !== 'ok' && !bleDevice);
+      if (currentMode === 'ble') {
+        const cls = state === 'ok' ? 'ok' : state === 'wait' ? 'wait' : 'err';
+        setGlobalPill(cls, text);
+      }
     }
 
     async function requestWakeLock() {
@@ -247,29 +788,10 @@
       }
     });
 
-    function fmt(v, decimals = null) {
-      if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
-      return decimals !== null ? Number(v).toFixed(decimals) : String(v);
-    }
-
-    function updateCards(d) {
-      el('valMoisture').textContent = fmt(d.moisture);
-      el('valCap').textContent      = fmt(d.cap);
-      el('valSoilTemp').textContent = fmt(d.soil_temp, 1);
-      el('valPressure').textContent = fmt(d.pressure, 2);
-      el('valAirTemp').textContent  = fmt(d.air_temp, 2);
-      el('valLux').textContent      = fmt(d.lux, 2);
-
-      const isWet = Number(d.rain) === 1;
-      el('valRain').textContent = (d.rain === 0 || d.rain === 1) ? (isWet ? 'WET' : 'DRY') : '—';
-      el('cardRain').classList.toggle('wet', isWet);
-      el('sendNowBtn').disabled = false;
-    }
-
     async function uploadToThingSpeak(data, reason = 'interval') {
       const apiKey = (el('tsKeyInput').value || '').trim();
       if (!apiKey) {
-        el('tsStatusText').textContent = 'ThingSpeak: add Write API Key';
+        el('tsUpStatus').textContent = 'ThingSpeak upload: add Write API Key';
         return;
       }
       const now = Date.now();
@@ -279,18 +801,9 @@
       }
 
       const params = new URLSearchParams({ api_key: apiKey });
-      const fields = [
-        ['moisture', 'field1'],
-        ['cap', 'field2'],
-        ['soil_temp', 'field3'],
-        ['pressure', 'field4'],
-        ['air_temp', 'field5'],
-        ['lux', 'field6'],
-        ['rain', 'field7'],
-      ];
-      for (const [key, field] of fields) {
-        if (data[key] !== null && data[key] !== undefined) {
-          params.append(field, String(data[key]));
+      for (const f of FIELDS) {
+        if (data[f.key] !== null && data[f.key] !== undefined) {
+          params.append(f.ts, String(data[f.key]));
         }
       }
 
@@ -301,11 +814,11 @@
       try {
         await fetch(url, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
         const ts = new Date().toLocaleTimeString();
-        el('tsStatusText').textContent = 'ThingSpeak: request sent';
+        el('tsUpStatus').textContent = 'ThingSpeak upload: sent';
         el('lastUpText').textContent = `Last upload: ${ts} (${reason})`;
         log(`Sent ThingSpeak update (${reason})`, 'ok');
       } catch (err) {
-        el('tsStatusText').textContent = 'ThingSpeak: network error';
+        el('tsUpStatus').textContent = 'ThingSpeak upload: network error';
         log(`Upload failed: ${err.message}`, 'err');
       }
     }
@@ -319,13 +832,13 @@
         return;
       }
 
-      latestData = data;
-      updateCards(data);
-      el('lastRxText').textContent = `Last BLE packet: ${new Date().toLocaleTimeString()}`;
+      latestBleData = data;
+      el('sendNowBtn').disabled = false;
+      el('bleRxText').textContent = `Last BLE packet: ${new Date().toLocaleTimeString()}`;
+      if (currentMode === 'ble') renderCards(data);
       log(`RX ${line}`);
 
       if (!el('autoUploadChk').checked) return;
-
       const now = Date.now();
       const rainFlipped = lastUploadedRain !== null && (data.rain === 0 || data.rain === 1) && data.rain !== lastUploadedRain;
       if (!lastUploadMs || (now - lastUploadMs) >= UPLOAD_INTERVAL_MS) {
@@ -352,7 +865,7 @@
     }
 
     async function connectGatt(device) {
-      setBleUI('wait', 'Connecting...');
+      setBleUI('wait', 'BLE: Connecting...');
       const server = await device.gatt.connect();
       const service = await server.getPrimaryService(NUS_SERVICE_UUID);
       txChar = await service.getCharacteristic(NUS_TX_CHAR_UUID);
@@ -361,7 +874,7 @@
 
       reconnectTries = 0;
       rxBuffer = '';
-      setBleUI('ok', `Connected: ${device.name || 'RAK4631_IoT'}`);
+      setBleUI('ok', `BLE: ${device.name || 'RAK4631_IoT'}`);
       log(`Connected to ${device.name || 'RAK4631_IoT'} and subscribed to NUS TX`, 'ok');
       await requestWakeLock();
     }
@@ -370,11 +883,11 @@
       txChar = null;
       releaseWakeLock();
       if (userDisconnected) {
-        setBleUI('', 'Disconnected');
+        setBleUI('off', 'BLE: Disconnected');
         log('Disconnected by user.');
         return;
       }
-      setBleUI('wait', 'Disconnected (retrying...)');
+      setBleUI('wait', 'BLE: Retrying...');
       log('BLE link lost.', 'warn');
       if (bleDevice && reconnectTries < 3) {
         reconnectTries++;
@@ -385,17 +898,48 @@
             await connectGatt(bleDevice);
           } catch (err) {
             log(`Reconnect failed: ${err.message}`, 'err');
-            if (reconnectTries >= 3) setBleUI('', 'Disconnected');
+            if (reconnectTries >= 3) setBleUI('off', 'BLE: Disconnected');
           }
         }, 2500);
       } else {
-        setBleUI('', 'Disconnected');
+        setBleUI('off', 'BLE: Disconnected');
       }
     }
 
-    el('connectBtn').addEventListener('click', async () => {
+    // ---------- EVENT WIRING ----------
+    el('tabCloud').addEventListener('click', () => switchMode('cloud'));
+    el('tabBle').addEventListener('click', () => switchMode('ble'));
+
+    el('loadChannelBtn').addEventListener('click', () => saveAndLoadChannel(el('channelInput').value));
+    el('channelInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') saveAndLoadChannel(el('channelInput').value);
+    });
+    el('refreshNowBtn').addEventListener('click', fetchCloudData);
+    el('autoRefreshChk').addEventListener('change', restartCloudTimer);
+
+    el('toggleIframesBtn').addEventListener('click', () => {
+      iframesVisible = !iframesVisible;
+      el('toggleIframesBtn').textContent = iframesVisible ? 'Hide Official Charts' : 'Show Official Charts';
+      el('iframesCard').classList.toggle('hidden', !(currentMode === 'cloud' && iframesVisible));
+      if (iframesVisible) renderIframes();
+    });
+
+    el('copyLinkBtn').addEventListener('click', async () => {
+      const cleaned = (el('channelInput').value || channelId).replace(/\D/g, '');
+      const base = `${location.origin}${location.pathname}`;
+      const shareUrl = cleaned ? `${base}?channel=${cleaned}` : base;
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+        el('cloudMeta').className = 'status-ok';
+        el('cloudMeta').textContent = `Copied share link: ${shareUrl}`;
+      } catch {
+        prompt('Copy this dashboard link:', shareUrl);
+      }
+    });
+
+    el('bleConnectBtn').addEventListener('click', async () => {
       if (!navigator.bluetooth) {
-        log('Web Bluetooth not supported here. Use Chrome or Edge on Android/PC over HTTPS.', 'err');
+        log('Web Bluetooth not supported here. Use Chrome/Edge on Android/PC, or Bluefy on iPhone.', 'err');
         return;
       }
       try {
@@ -411,17 +955,17 @@
         bleDevice.addEventListener('gattserverdisconnected', onDisconnected);
         await connectGatt(bleDevice);
       } catch (err) {
-        setBleUI('', 'Disconnected');
+        setBleUI('off', 'BLE: Disconnected');
         log(`Connect cancelled/error: ${err.message}`, 'err');
       }
     });
 
-    el('disconnectBtn').addEventListener('click', () => {
+    el('bleDisconnectBtn').addEventListener('click', () => {
       userDisconnected = true;
       if (bleDevice?.gatt?.connected) {
         bleDevice.gatt.disconnect();
       } else {
-        setBleUI('', 'Disconnected');
+        setBleUI('off', 'BLE: Disconnected');
       }
     });
 
@@ -432,14 +976,34 @@
     });
 
     el('sendNowBtn').addEventListener('click', () => {
-      if (latestData) uploadToThingSpeak(latestData, 'manual');
+      if (latestBleData) uploadToThingSpeak(latestBleData, 'manual');
     });
 
     el('clearLogBtn').addEventListener('click', () => {
       el('logBox').innerHTML = '';
     });
 
-    log('Ready. Tap "Connect BLE" and select RAK4631_IoT.');
+    window.addEventListener('resize', () => {
+      if (currentMode === 'cloud') drawAllCharts();
+    });
+
+    setInterval(updateAgeDisplay, 1000);
+
+    // ---------- INIT ----------
+    el('tsKeyInput').value = localStorage.getItem(KEY_STORAGE) || '';
+
+    const params = new URLSearchParams(location.search);
+    const urlChannel = (params.get('channel') || '').replace(/\D/g, '');
+    const savedChannel = (localStorage.getItem(CHANNEL_STORAGE) || '').replace(/\D/g, '');
+    const initialChannel = urlChannel || savedChannel;
+
+    log('BLE Gateway ready. Tap "Connect BLE" and select RAK4631_IoT.');
+    switchMode('cloud');
+    if (initialChannel) {
+      saveAndLoadChannel(initialChannel);
+    } else {
+      drawAllCharts();
+    }
   </script>
 </body>
 </html>
